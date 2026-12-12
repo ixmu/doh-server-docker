@@ -23,7 +23,8 @@ RUN apt-get update \
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 RUN chmod 0755 /usr/local/bin/docker-entrypoint
 
-EXPOSE 3000
+EXPOSE 3000 8443
 
+USER 65534:65534
 ENTRYPOINT ["docker-entrypoint"]
 CMD []
