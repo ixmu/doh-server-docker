@@ -59,7 +59,7 @@ podman run -d \
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `DOH_HOSTNAME` | 必填 | DoH 服务对外使用的主机名。 |
-| `DOH_SERVER_ADDRESS` | `9.9.9.9:53` | 上游 DNS 解析器地址。 |
+| `DOH_SERVER_ADDRESS` | `9.9.9.9:53` | 上游 DNS 解析器地址。可使用逗号分隔多个地址以启用负载均衡。 |
 | `DOH_LISTEN_ADDRESS` | 反向代理模式为 `0.0.0.0:3000`；HTTPS 模式为 `0.0.0.0:8443` | `doh-proxy` 在容器内的监听地址。 |
 | `DOH_PATH` | `/dns-query` | DoH 请求路径，必须以 `/` 开头。 |
 | `DOH_TLS_CERT_PATH` | 未设置 | HTTPS 证书文件的绝对路径。 |
@@ -72,6 +72,25 @@ podman run -d \
 
 `DOH_TLS_CERT_PATH` 和 `DOH_TLS_CERT_KEY_PATH` 必须同时设置；只设置其中一项时，容器会拒绝启动。
 
+## 多上游负载均衡
+
+`DOH_SERVER_ADDRESS` 支持以逗号分隔多个 DNS 上游；地址之间不能包含空格。设置多个上游时，容器会在内部启动 `dnsdist`，仅监听 `127.0.0.1:5353`，并将请求按默认的 `leastOutstanding` 策略分配到未完成请求最少的上游。只设置一个上游时不会启用额外组件。
+
+```bash
+podman run -d \
+  --name doh-server \
+  --restart=unless-stopped \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges \
+  -p 127.0.0.1:3000:3000 \
+  -e DOH_HOSTNAME=sdns.ixnic.net \
+  -e DOH_SERVER_ADDRESS=8.8.8.8:53,1.1.1.1:53,9.9.9.9:53 \
+  -e DOH_PATH=/dns-query \
+  docker.io/xlousp/doh-server:latest
+```
+
+`dnsdist` 会在多个上游之间进行负载均衡，并在上游变为不可用时避开该上游。
+
 ## 安全说明
 
 - 镜像默认以非 root 用户 UID/GID `65534` 运行。
@@ -79,6 +98,7 @@ podman run -d \
 - 反向代理模式应始终使用 `-p 127.0.0.1:3000:3000`，不要将未加密端口暴露到公网。
 - 独立 HTTPS 模式使用容器内非特权端口 `8443`，避免授予绑定低端口的 capability。
 - 证书私钥应仅授予必要的读取权限，禁止使用全局可读权限。
+- 多上游模式下的 `dnsdist` 只监听容器回环地址，不会额外暴露 DNS 端口。
 
 ## 上游项目
 

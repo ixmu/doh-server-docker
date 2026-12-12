@@ -4,7 +4,7 @@ ARG VERSION
 ARG TARGETARCH
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl bzip2 \
+    && apt-get install -y --no-install-recommends ca-certificates curl bzip2 dnsdist \
     && case "${TARGETARCH}" in \
          amd64) upstream_arch="x86_64" ;; \
          arm64) upstream_arch="aarch64" ;; \
