@@ -86,3 +86,38 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/doh-server:${{ steps.release.outputs.version }}
             ${{ secrets.DOCKERHUB_USERNAME }}/doh-server:latest
+
+  cleanup:
+    needs: publish
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete old workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP_RUNS: "7"
+        run: |
+          set -euo pipefail
+
+          run_ids="$(
+            gh api --paginate \
+              -H "Accept: application/vnd.github+json" \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/publish.yml/runs?per_page=100" \
+              --jq '.workflow_runs[] | [.id, .created_at] | @tsv' \
+            | sort -k2,2r \
+            | awk -v keep="${KEEP_RUNS}" 'NR > keep { print $1 }'
+          )"
+
+          if [[ -z "${run_ids}" ]]; then
+            echo "No workflow runs exceed the retention limit."
+            exit 0
+          fi
+
+          while IFS= read -r run_id; do
+            echo "Deleting workflow run ${run_id}"
+            gh api --method DELETE \
+              -H "Accept: application/vnd.github+json" \
+              "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" >/dev/null
+          done <<< "${run_ids}"
